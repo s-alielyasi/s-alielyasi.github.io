@@ -566,7 +566,24 @@ a:focus-visible {
   background: rgb(255 255 255 / 10%);
 }
 
-.resume-intro a:focus-visible {
+.resume-file-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.resume-file-info .text-link,
+.resume-source {
+  margin-block-start: 0;
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+.resume-intro a:focus-visible,
+.resume-source:focus-visible {
   outline-color: #fff;
 }
 
@@ -948,6 +965,15 @@ a:focus-visible {
   outline-color: var(--accent-dark);
 }
 
+.order-support .text-link {
+  margin-block-start: 0;
+  color: #fff;
+}
+
+.order-support a:focus-visible {
+  outline-color: #fff;
+}
+
 #st-push-box {
   position: fixed;
   inset-inline: 0;
@@ -991,42 +1017,6 @@ a:focus-visible {
 .st-push:focus-visible {
   outline-color: #fff;
   outline-offset: -5px;
-}
-
-/* Keep desktop sections within one viewport; content can still grow when needed. */
-@media (min-width: 64rem) {
-  :root {
-    --deco-size: clamp(4rem, 9svh, 6rem);
-  }
-
-  .st-panel {
-    gap: 0.5rem;
-    padding-block-start: calc(var(--deco-size) * 0.8 + env(safe-area-inset-top, 0px));
-    padding-block-end: calc(var(--nav-height) + var(--safe-bottom) + 1rem);
-  }
-
-  .st-panel > header h1,
-  .st-panel > header h2 {
-    font-size: clamp(1.75rem, 4svh, 2.5rem);
-    line-height: 1.4;
-  }
-
-  .intro-card,
-  .resume-card,
-  .contact-card,
-  .contact-social,
-  .order-card {
-    padding: 1rem;
-  }
-
-  .resume-metric .metric-value {
-    font-size: 2rem;
-  }
-
-  .action-link {
-    min-block-size: 3rem;
-    padding-block: 0.5rem;
-  }
 }
 
 @media (max-width: 36rem) {
