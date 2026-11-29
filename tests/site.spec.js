@@ -29,7 +29,9 @@ async function expectReflow(page) {
   expect(state.scrollWidth).toBeLessThanOrEqual(state.width);
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, context }) => {
+  // Keep local UI checks independent of analytics availability and avoid test telemetry.
+  await context.route("https://umami.ali-elyasi.ir/**", route => route.fulfill({ status: 204 }));
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.evaluate(() => document.fonts.ready);
@@ -73,7 +75,7 @@ test("home actions open the intended sections and preserve browser history", asy
   await expect(writing).toHaveAttribute("rel", "noopener noreferrer");
 });
 
-test("resume offers a real PDF download, a viewing link and contact navigation", async ({ page, request }) => {
+test("resume keeps its PDF download and contact action without redundant links", async ({ page, request }) => {
   await page.locator("#st-push-2").click();
   const resume = page.locator("#st-panel-2");
   await expect(page.locator("#st-push-2")).toHaveAttribute("aria-current", "location");
@@ -88,9 +90,9 @@ test("resume offers a real PDF download, a viewing link and contact navigation",
   expect(pdf.headers()["content-type"]).toContain("application/pdf");
   expect(downloaded.equals(await pdf.body())).toBeTruthy();
   expect(downloaded.subarray(0, 5).toString()).toBe("%PDF-");
-  const viewing = resume.getByRole("link", { name: "مشاهده رزومه", exact: true });
-  await expect(viewing).toHaveAttribute("href", "resumes/AliElyasi_Resume_English.pdf");
-  await expect(viewing).not.toHaveAttribute("download");
+  await expect(resume.getByText("PDF · English", { exact: true })).toHaveCount(0);
+  await expect(resume.getByRole("link", { name: "مشاهده رزومه", exact: true })).toHaveCount(0);
+  await expect(resume.getByRole("link", { name: "بر اساس رزومه انگلیسی", exact: true })).toHaveCount(0);
   await resume.getByRole("link", { name: "تماس برای همکاری", exact: true }).click();
   await expect(page).toHaveURL(/#st-panel-3$/);
   await expect(page.locator("#st-push-3")).toHaveAttribute("aria-current", "location");
@@ -122,7 +124,7 @@ test("contact channels open their exact destinations in a new tab with keyboard 
   }
 });
 
-test("order keeps payment available, centers the form action and links to contact", async ({ page, context }) => {
+test("order keeps payment available and centers the form action without the support footer", async ({ page, context }) => {
   await page.locator("#st-push-4").click();
   const order = page.locator("#st-panel-4");
   await expect(page.locator("#st-push-4")).toHaveAttribute("aria-current", "location");
@@ -149,9 +151,29 @@ test("order keeps payment available, centers the form action and links to contac
   });
   expect(centered.buttonOffset).toBeLessThan(1);
   expect(centered.noteOffset).toBeLessThan(1);
-  await order.getByRole("link", { name: "تماس با من", exact: true }).click();
-  await expect(page).toHaveURL(/#st-panel-3$/);
-  await expect(page.locator("#st-push-3")).toHaveAttribute("aria-current", "location");
+  await expect(order.locator(".order-support")).toHaveCount(0);
+  await expect(order.getByRole("link", { name: "تماس با من", exact: true })).toHaveCount(0);
+});
+
+test("all four sections fit a desktop viewport above the navigation", async ({ page }, testInfo) => {
+  test.skip(Boolean(testInfo.project.use.isMobile), "Desktop layout only");
+  for (const size of [{ width: 1366, height: 768 }, { width: 1440, height: 900 },
+    { width: 1536, height: 864 }, { width: 1920, height: 1080 }]) {
+    await page.setViewportSize(size);
+    for (let i = 1; i <= 4; i++) {
+      await page.locator(`#st-push-${i}`).click();
+      await expect(page.locator(`#st-push-${i}`)).toHaveAttribute("aria-current", "location");
+      const bounds = await page.locator(`#st-panel-${i}`).evaluate(panel => ({
+        top: panel.getBoundingClientRect().top,
+        height: panel.getBoundingClientRect().height,
+        contentBottom: panel.lastElementChild.getBoundingClientRect().bottom,
+        menuTop: document.querySelector("nav").getBoundingClientRect().top
+      }));
+      expect(Math.abs(bounds.top), JSON.stringify({ size, panel: i, bounds })).toBeLessThan(2);
+      expect(bounds.height, JSON.stringify({ size, panel: i, bounds })).toBeLessThanOrEqual(size.height + 1);
+      expect(bounds.contentBottom, JSON.stringify({ size, panel: i, bounds })).toBeLessThanOrEqual(bounds.menuTop - 8);
+    }
+  }
 });
 
 test("all sections remain reachable across portrait and landscape layouts", async ({ page }, testInfo) => {
@@ -262,7 +284,7 @@ test("large text reflows and all section links remain reachable", async ({ page 
       }
     }
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    const footer = page.locator(".order-support");
+    const footer = page.locator(".order-details");
     expect(await footer.evaluate(el => el.getBoundingClientRect().bottom -
       document.querySelector("nav").getBoundingClientRect().top)).toBeLessThanOrEqual(-8);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBeTruthy();
@@ -309,7 +331,7 @@ test("section links work with JavaScript disabled", async ({ browser }) => {
     await page.goto("/");
     await page.locator("#st-push-4").click();
     await expect(page).toHaveURL(/#st-panel-4$/);
-    const contact = page.locator("#st-panel-4").getByRole("link", { name: "تماس با من", exact: true });
+    const contact = page.locator("#st-push-3");
     await contact.focus();
     await expect(contact).toBeInViewport();
     await contact.press("Enter");
@@ -325,7 +347,7 @@ test("section links work with JavaScript disabled", async ({ browser }) => {
     await page.reload();
     await page.locator("#st-push-4").click();
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-    await expect.poll(() => page.locator(".order-support").evaluate(el => el.getBoundingClientRect().bottom -
+    await expect.poll(() => page.locator(".order-details").evaluate(el => el.getBoundingClientRect().bottom -
       document.querySelector("nav").getBoundingClientRect().top)).toBeLessThanOrEqual(-8);
     await expectReflow(page);
   } finally {
